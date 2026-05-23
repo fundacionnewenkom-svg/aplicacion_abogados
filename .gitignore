@@ -1,0 +1,26 @@
+# Dependencias
+node_modules/
+
+# Next.js
+.next/
+out/
+next-env.d.ts
+
+# Logs y archivos temporales
+dev.log
+*.log
+
+# Screenshots y scripts de prueba
+screenshot-*.png
+ss-demo-*.png
+ss.js
+take-screenshot*.js
+
+# Entorno local
+.env
+.env.local
+.env.*.local
+
+# Sistema operativo
+.DS_Store
+Thumbs.db
