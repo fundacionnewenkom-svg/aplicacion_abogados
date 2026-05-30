@@ -245,8 +245,11 @@ export function calcularFiniquitoV2(in_: InputFiniquitoV2): ResultadoFiniquitoV2
   // Si inició en el mismo mes del egreso, se cuenta desde fechaIngreso; si no, desde día 1.
   const mismoMes = fechaIngreso.getFullYear() === fechaEgreso.getFullYear() &&
                    fechaIngreso.getMonth()     === fechaEgreso.getMonth();
-  const primerDiaMes = mismoMes ? fechaIngreso.getDate() : 1;
-  const diasTrabajadosUltimoMes = fechaEgreso.getDate() - primerDiaMes + 1;
+  // Caso mismo mes: desde día de ingreso hasta egreso, ambos incluidos.
+  // Caso normal: desde día 1 del mes hasta egreso, ambos incluidos (+1 por el día de inicio).
+  const diasTrabajadosUltimoMes = mismoMes
+    ? fechaEgreso.getDate() - fechaIngreso.getDate() + 1
+    : fechaEgreso.getDate() + 1;
   const pagoUltimoMes = Math.round(valorDiario * diasTrabajadosUltimoMes);
 
   // ── Descuentos proporcionales sobre los días del último mes ───────────────
@@ -341,8 +344,8 @@ export function calcularFiniquitoV2(in_: InputFiniquitoV2): ResultadoFiniquitoV2
   let diasNulidad = 0;
   let montoNulidad = 0;
   if (in_.tieneIrregularidadesPlanillas) {
-    // Desde el día SIGUIENTE al despido (incluido) hasta hoy (incluido)
-    diasNulidad  = Math.max(0, Math.floor((hoy.getTime() - fechaEgreso.getTime()) / (24 * 60 * 60 * 1000)));
+    // Desde el despido (incluido) hasta hoy (incluido) → +1 para incluir ambos extremos
+    diasNulidad  = Math.max(0, Math.floor((hoy.getTime() - fechaEgreso.getTime()) / (24 * 60 * 60 * 1000)) + 1);
     montoNulidad = Math.round(diasNulidad * valorDiario);
   }
 
