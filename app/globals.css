@@ -64,7 +64,14 @@ input, select, textarea {
 .animate-slide-down{ animation: slide-down 0.35s cubic-bezier(0.4, 0, 0.2, 1) forwards; }
 .animate-fade-in   { animation: fade-in   0.25s ease forwards; }
 .animate-scale-in  { animation: scale-in  0.30s cubic-bezier(0.4, 0, 0.2, 1) forwards; }
-.animate-float-in  { animation: float-in  0.40s cubic-bezier(0.4, 0, 0.2, 1) forwards; }
+.animate-float-in  { animation: float-in  0.22s cubic-bezier(0.4, 0, 0.2, 1) forwards; }
+
+/* ── Hover para option-btn ── */
+
+.option-btn:hover:not([data-selected="true"]) {
+  border-color: #9CA3AF !important;
+  background: #F3F4F6 !important;
+}
 
 /* ── Validación de inputs ── */
 

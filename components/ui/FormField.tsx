@@ -46,7 +46,7 @@ export function FormField(props: FormFieldProps) {
       : `${theme.spacing.sm} ${theme.spacing.md}`,
     fontSize:     theme.fontSize.base,
     fontFamily:   'inherit',
-    border:       `2px solid ${borderColor}`,
+    border:       `1.5px solid ${borderColor}`,
     borderRadius: theme.borderRadius.lg,
     background:   extracted ? '#EFF6FF' : '#FFFFFF',
     color:        theme.colors.text.primary,
@@ -54,6 +54,7 @@ export function FormField(props: FormFieldProps) {
     transition:   theme.transitions.fast,
     boxSizing:    'border-box',
     appearance:   'none' as any,
+    boxShadow:    focused ? '0 0 0 3px rgba(30,64,175,0.08)' : 'none',
   };
 
   return (
@@ -124,9 +125,13 @@ export function FormField(props: FormFieldProps) {
 
       {/* Error / hint */}
       {error ? (
-        <p style={{ fontSize: theme.fontSize.xs, color: theme.colors.error, margin: '4px 0 0' }}>⚠ {error}</p>
+        <p style={{ fontSize: theme.fontSize.xs, color: theme.colors.error, margin: '4px 0 0', display: 'flex', alignItems: 'center', gap: 4 }}>
+          <span>⚠</span> {error}
+        </p>
       ) : hint ? (
-        <p style={{ fontSize: theme.fontSize.xs, color: theme.colors.text.muted, margin: '4px 0 0' }}>{hint}</p>
+        <p style={{ fontSize: theme.fontSize.xs, color: theme.colors.text.muted, margin: '4px 0 0', display: 'flex', alignItems: 'center', gap: 3 }}>
+          <span style={{ fontSize: 10, opacity: 0.6, flexShrink: 0 }}>ℹ</span> {hint}
+        </p>
       ) : null}
     </div>
   );

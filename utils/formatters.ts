@@ -57,10 +57,15 @@ export function isPositiveNumber(value: unknown): boolean {
 
 /**
  * Parsea un string de monto ingresado por el usuario a número.
- * Acepta: "1.250.000" o "1250000" o "1,250,000"
+ * Acepta: "1.250.000", "1250000", "1,250,000"
+ * También soporta sumas: "10.000 + 5.000 + 3.000" → 18000
  */
 export function parseCurrencyInput(raw: string): number {
-  const cleaned = raw.replace(/[.$, ]/g, '').replace(',', '.');
+  if (!raw || !raw.trim()) return 0;
+  if (raw.includes('+')) {
+    return raw.split('+').reduce((sum, part) => sum + parseCurrencyInput(part.trim()), 0);
+  }
+  const cleaned = raw.replace(/[$. ]/g, '').replace(',', '.');
   const parsed  = parseFloat(cleaned);
   return isNaN(parsed) ? 0 : parsed;
 }

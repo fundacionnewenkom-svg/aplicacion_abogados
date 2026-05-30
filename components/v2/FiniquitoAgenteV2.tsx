@@ -8,7 +8,7 @@ import { parseCurrencyInput } from '@/utils/formatters';
 import { calcularFiniquitoV2 } from '@/utils/calculations-v2';
 import { MultiDocUpload } from '@/components/v2/MultiDocUpload';
 import { ResultadoFiniquitoV2 } from '@/components/v2/ResultadoFiniquitoV2';
-import type { FormStateV2, DatosExtraidos, DocSubido, ResultadoFiniquitoV2 as TResult } from '@/types/v2';
+import type { FormStateV2, DatosExtraidos, ResultadoFiniquitoV2 as TResult } from '@/types/v2';
 
 // ─── Opciones ────────────────────────────────────────────────────────────────
 
@@ -52,17 +52,19 @@ const EMPTY: FormStateV2 = {
   tipoCalculo: 'finiquito',
   contratoTipo: '', fechaIngreso: '', fechaEgreso: '',
   ultimaFechaVacaciones: '',
+  tieneFeriadoProgresivo: false, diasVacacionesAnuales: '15',
   causal: '', causalEsCorrecta: null, tienePruebas: null,
   terminoFaena: null, diasRestanteFaena: '', recibioCarta30Dias: null,
   sueldoBase: '', bonos: '', tieneGratificacionMensual: true,
-  tieneHorasExtraFijas: false, cantidadHorasExtraFijas: '',
-  tieneHorasExtraSueltas: false, cantidadHorasExtraSueltas: '',
+  tieneHorasExtraFijas: false, cantidadHorasExtraFijas: '', minutosExtraFijos: '',
+  tieneHorasExtraSueltas: false, cantidadHorasExtraSueltas: '', minutosExtraSueltos: '',
   jornada: '45',
   movilizacion: '', colacion: '', otrosNoImponibles: '',
   afp: '', prevision: '', montoIsapre: '',
   montoFiniquitoFirmado: '',
   tieneIrregularidadesPlanillas: false,
-  horasExtraHoras: '', diasFestivos: '', domingos: '', liquidoRecibido: '',
+  remuneracionYaPagada: null,
+  horasExtraHoras: '', minutosExtra: '', diasFestivos: '', domingos: '', liquidoRecibido: '',
   errors: {},
 };
 
@@ -85,7 +87,7 @@ function prefill(state: FormStateV2, data: DatosExtraidos): FormStateV2 {
     causal:                    data.causal        ?? state.causal,
     montoFiniquitoFirmado:     data.montoFiniquitoFirmado != null
       ? String(data.montoFiniquitoFirmado) : state.montoFiniquitoFirmado,
-    jornada:                   data.jornada       != null ? String(data.jornada) as '40'|'42'|'45' : state.jornada,
+    jornada: data.jornada != null ? String(data.jornada) as '40'|'42'|'44'|'45' : state.jornada,
   };
 }
 
@@ -94,14 +96,31 @@ function nextStepAfterCausal(causal: string): FormStateV2['step'] {
   if (causal === '159_5') return 'termino_faena';
   if (causal.startsWith('160')) return 'tiene_pruebas';
   if (causal === '161_1') return 'recibio_carta';
-  return 'vacaciones'; // 159_2 y otros
+  return 'vacaciones';
+}
+
+// ─── Helper de progreso ───────────────────────────────────────────────────────
+
+function getStepProgress(s: FormStateV2): { num: number; total: number } {
+  const base: FormStateV2['step'][] = ['tipo_contrato', 'fechas', 'causal'];
+  if (s.causal === '159_4') base.push('causal_correcta');
+  if (s.causal === '159_5') {
+    base.push('termino_faena');
+    if (s.terminoFaena === false) base.push('dias_restante_faena');
+  }
+  if (s.causal?.startsWith('160')) base.push('tiene_pruebas');
+  if (s.causal === '161_1') base.push('recibio_carta');
+  base.push('vacaciones', 'remuneracion', 'horas_extra', 'beneficios', 'prevision',
+            'finiquito_firmado', 'planillas', 'remuneracion_pagada');
+  const idx = base.indexOf(s.step);
+  return { num: Math.max(1, idx + 1), total: base.length };
 }
 
 // ─── Componente principal ─────────────────────────────────────────────────────
 
-interface Props { onRestart: () => void }
+interface Props { onRestart: () => void; isAdmin?: boolean }
 
-export function FiniquitoAgenteV2({ onRestart }: Props) {
+export function FiniquitoAgenteV2({ onRestart, isAdmin = false }: Props) {
   const [s, setS]           = useState<FormStateV2>(EMPTY);
   const [result, setResult] = useState<TResult | null>(null);
 
@@ -188,6 +207,11 @@ export function FiniquitoAgenteV2({ onRestart }: Props) {
         break;
 
       case 'planillas':
+        setS(prev => ({ ...prev, step: 'remuneracion_pagada' }));
+        break;
+
+      case 'remuneracion_pagada':
+        if (s.remuneracionYaPagada === null) { err('remuneracionYaPagada', 'Seleccione una opción'); return; }
         calcular();
         break;
     }
@@ -203,8 +227,10 @@ export function FiniquitoAgenteV2({ onRestart }: Props) {
       tieneGratificacionMensual:    s.tieneGratificacionMensual,
       tieneHorasExtraFijas:         s.tieneHorasExtraFijas,
       cantidadHorasExtraFijas:      parseFloat(s.cantidadHorasExtraFijas) || 0,
+      minutosExtraFijos:            parseFloat(s.minutosExtraFijos) || 0,
       tieneHorasExtraSueltas:       s.tieneHorasExtraSueltas,
       cantidadHorasExtraSueltas:    parseFloat(s.cantidadHorasExtraSueltas) || 0,
+      minutosExtraSueltos:          parseFloat(s.minutosExtraSueltos) || 0,
       jornada:                      parseInt(s.jornada) || 45,
       movilizacion:                 parseCurrencyInput(s.movilizacion),
       colacion:                     parseCurrencyInput(s.colacion),
@@ -217,11 +243,13 @@ export function FiniquitoAgenteV2({ onRestart }: Props) {
       tienePruebas:                 s.tienePruebas ?? false,
       recibioCarta30Dias:           s.recibioCarta30Dias ?? true,
       ultimaFechaVacaciones:        s.ultimaFechaVacaciones,
+      diasVacacionesAnuales:        parseInt(s.diasVacacionesAnuales) || 15,
       terminoFaena:                 s.terminoFaena ?? true,
       diasRestanteFaena:            parseInt(s.diasRestanteFaena) || 0,
       montoFiniquitoFirmado:        parseCurrencyInput(s.montoFiniquitoFirmado),
       tieneIrregularidadesPlanillas: s.tieneIrregularidadesPlanillas,
       afcDescontadoEnFiniquito:     0,
+      remuneracionYaPagada:         s.remuneracionYaPagada ?? false,
     });
     setResult(res);
     setS(prev => ({ ...prev, step: 'resultado' }));
@@ -235,7 +263,7 @@ export function FiniquitoAgenteV2({ onRestart }: Props) {
       ...(s.causal?.startsWith('160') ? ['tiene_pruebas' as const] : []),
       ...(s.causal === '161_1' ? ['recibio_carta' as const] : []),
       'vacaciones', 'remuneracion', 'horas_extra', 'beneficios', 'prevision',
-      'finiquito_firmado', 'planillas',
+      'finiquito_firmado', 'planillas', 'remuneracion_pagada',
     ];
     const idx = flow.indexOf(s.step);
     if (idx > 0) setS(prev => ({ ...prev, step: flow[idx - 1] }));
@@ -243,7 +271,7 @@ export function FiniquitoAgenteV2({ onRestart }: Props) {
 
   // ── Resultado ──────────────────────────────────────────────────────────────
   if (s.step === 'resultado' && result) {
-    return <ResultadoFiniquitoV2 result={result} onRestart={onRestart} />;
+    return <ResultadoFiniquitoV2 result={result} onRestart={onRestart} isAdmin={isAdmin} />;
   }
 
   // ── Upload ─────────────────────────────────────────────────────────────────
@@ -270,24 +298,45 @@ export function FiniquitoAgenteV2({ onRestart }: Props) {
     vacaciones: 'Vacaciones', remuneracion: 'Sueldo', horas_extra: 'Horas extra',
     beneficios: 'Beneficios', prevision: 'Previsión',
     finiquito_firmado: 'Finiquito', planillas: 'Planillas',
+    remuneracion_pagada: 'Último mes',
   };
+
+  const { num: stepNum, total: stepTotal } = getStepProgress(s);
+  const progressPct = Math.round((stepNum / stepTotal) * 100);
 
   return (
     <div className="animate-scale-in">
-      <div style={{ display: 'flex', alignItems: 'center', gap: theme.spacing.sm, marginBottom: theme.spacing.lg }}>
-        <span style={{ fontSize: '28px' }}>💼</span>
-        <div>
-          <h2 style={{ fontSize: theme.fontSize.lg, fontWeight: theme.fontWeight.bold, color: theme.colors.text.primary, margin: 0 }}>
-            Calcular Finiquito
-          </h2>
-          <p style={{ fontSize: theme.fontSize.xs, color: theme.colors.text.muted, margin: 0 }}>
-            {STEPS_LABELS[s.step] ?? s.step}
-            {s.docsProcessed && <span style={{ color: theme.colors.success, marginLeft: 8 }}>📷 Datos cargados de fotos</span>}
-          </p>
+      {/* ── Header con progreso ────────────────────────────────────────────── */}
+      <div style={{ marginBottom: theme.spacing.lg }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: theme.spacing.sm, marginBottom: '10px' }}>
+          <div style={{
+            width: 40, height: 40, flexShrink: 0,
+            borderRadius: theme.borderRadius.md,
+            background: 'linear-gradient(135deg,#1E40AF,#2563EB)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            fontSize: '18px', boxShadow: '0 2px 8px rgba(30,64,175,0.3)',
+          }}>💼</div>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <h2 style={{ fontSize: theme.fontSize.base, fontWeight: theme.fontWeight.bold, color: theme.colors.text.primary, margin: 0 }}>
+              Calcular Finiquito
+            </h2>
+            <p style={{ fontSize: theme.fontSize.xs, color: theme.colors.text.muted, margin: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {STEPS_LABELS[s.step] ?? s.step}
+              {s.docsProcessed && <span style={{ color: theme.colors.success, marginLeft: 8 }}>📷 Datos cargados</span>}
+            </p>
+          </div>
+          <span style={{ fontSize: theme.fontSize.xs, color: theme.colors.text.muted, fontWeight: theme.fontWeight.medium, flexShrink: 0, background: theme.colors.neutral[100], padding: '2px 8px', borderRadius: theme.borderRadius.full }}>
+            {stepNum}/{stepTotal}
+          </span>
+        </div>
+        <div style={{ height: 4, background: theme.colors.neutral[100], borderRadius: 4, overflow: 'hidden' }}>
+          <div style={{ height: '100%', width: `${progressPct}%`, background: 'linear-gradient(90deg,#1E40AF,#3B82F6)', borderRadius: 4, transition: 'width 0.4s cubic-bezier(0.4,0,0.2,1)' }} />
         </div>
       </div>
 
       {/* ── Contenido por paso ────────────────────────────────────────────── */}
+      <div key={s.step} className="animate-float-in">
+
       {s.step === 'tipo_contrato' && (
         <>
           <p style={question}>¿Qué tipo de contrato tenía?</p>
@@ -400,11 +449,31 @@ export function FiniquitoAgenteV2({ onRestart }: Props) {
           <p style={question}>¿Cuándo tomó vacaciones por última vez?</p>
           <p style={hint}>
             Si nunca las tomó o no recuerda, deje en blanco y se calculará desde la fecha de ingreso.
-            El feriado proporcional se cuenta desde ese punto hasta el día de egreso.
           </p>
           <FormField type="date" label="Fecha del último período de vacaciones tomado (opcional)"
             value={s.ultimaFechaVacaciones}
             onChange={v => upd('ultimaFechaVacaciones', v)} />
+
+          <p style={{ ...question, marginTop: theme.spacing.md }}>¿Tiene feriado progresivo?</p>
+          <p style={hint}>
+            Trabajadores con más de 10 años continuos o discontinuos en la misma empresa pueden
+            acumular hasta 1 día hábil adicional por cada 3 años sobre los 10.
+          </p>
+          <div style={btnGroup}>
+            <OptionBtn label="No — 15 días hábiles por año (regla general)"
+              selected={!s.tieneFeriadoProgresivo}
+              onClick={() => { upd('tieneFeriadoProgresivo', false); upd('diasVacacionesAnuales', '15'); }} />
+            <OptionBtn label="Sí — tengo más de 15 días por año (feriado progresivo)"
+              selected={s.tieneFeriadoProgresivo}
+              onClick={() => upd('tieneFeriadoProgresivo', true)} />
+          </div>
+
+          {s.tieneFeriadoProgresivo && (
+            <FormField type="number" label="Días hábiles de vacaciones anuales que corresponden"
+              placeholder="16" value={s.diasVacacionesAnuales}
+              onChange={v => upd('diasVacacionesAnuales', v)}
+              hint="15 + días adicionales por años de servicio" />
+          )}
         </>
       )}
 
@@ -415,10 +484,10 @@ export function FiniquitoAgenteV2({ onRestart }: Props) {
             placeholder="Ej: 650.000" value={s.sueldoBase}
             onChange={v => upd('sueldoBase', v)} error={s.errors.sueldoBase}
             hint="Solo el sueldo base del contrato, sin bonos" />
-          <FormField type="number" prefix="$" label="Suma de bonos fijos mensuales"
-            placeholder="0" value={s.bonos}
+          <FormField type="text" prefix="$" label="Suma de bonos fijos mensuales"
+            placeholder="0 — puede usar + para sumar: 50.000 + 30.000" value={s.bonos}
             onChange={v => upd('bonos', v)}
-            hint="Bonos que se repiten cada mes según contrato" />
+            hint="Bonos que se repiten cada mes según contrato. Use + para sumar ítems." />
           <div style={btnGroup}>
             <p style={{ fontSize: theme.fontSize.sm, fontWeight: theme.fontWeight.semibold, margin: `0 0 ${theme.spacing.xs}`, color: theme.colors.text.primary }}>
               ¿Incluye gratificación mensual del 25%?
@@ -435,6 +504,8 @@ export function FiniquitoAgenteV2({ onRestart }: Props) {
         <>
           <p style={question}>¿Hacía horas extra?</p>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: theme.spacing.sm, marginBottom: theme.spacing.md }}>
+
+            {/* Horas extra fijas */}
             <div>
               <p style={{ fontSize: theme.fontSize.sm, fontWeight: theme.fontWeight.semibold, margin: `0 0 ${theme.spacing.xs}` }}>
                 Horas extra fijas (mensuales permanentes):
@@ -446,11 +517,21 @@ export function FiniquitoAgenteV2({ onRestart }: Props) {
                   onClick={() => upd('tieneHorasExtraFijas', false)} />
               </div>
               {s.tieneHorasExtraFijas && (
-                <FormField type="number" label="¿Cuántas horas extra al mes?"
-                  value={s.cantidadHorasExtraFijas}
-                  onChange={v => upd('cantidadHorasExtraFijas', v)} />
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, marginTop: 8 }}>
+                  <FormField type="number" label="Horas/mes"
+                    placeholder="0"
+                    value={s.cantidadHorasExtraFijas}
+                    onChange={v => upd('cantidadHorasExtraFijas', v)} />
+                  <FormField type="number" label="Minutos/mes"
+                    placeholder="0"
+                    value={s.minutosExtraFijos}
+                    onChange={v => upd('minutosExtraFijos', v)}
+                    hint="0–59 min" />
+                </div>
               )}
             </div>
+
+            {/* Horas extra sueltas */}
             <div>
               <p style={{ fontSize: theme.fontSize.sm, fontWeight: theme.fontWeight.semibold, margin: `0 0 ${theme.spacing.xs}` }}>
                 Horas extra sueltas adeudadas:
@@ -462,9 +543,17 @@ export function FiniquitoAgenteV2({ onRestart }: Props) {
                   onClick={() => upd('tieneHorasExtraSueltas', false)} />
               </div>
               {s.tieneHorasExtraSueltas && (
-                <FormField type="number" label="¿Cuántas horas sin pagar?"
-                  value={s.cantidadHorasExtraSueltas}
-                  onChange={v => upd('cantidadHorasExtraSueltas', v)} />
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, marginTop: 8 }}>
+                  <FormField type="number" label="Horas sin pagar"
+                    placeholder="0"
+                    value={s.cantidadHorasExtraSueltas}
+                    onChange={v => upd('cantidadHorasExtraSueltas', v)} />
+                  <FormField type="number" label="Minutos sin pagar"
+                    placeholder="0"
+                    value={s.minutosExtraSueltos}
+                    onChange={v => upd('minutosExtraSueltos', v)}
+                    hint="0–59 min" />
+                </div>
               )}
             </div>
           </div>
@@ -485,10 +574,10 @@ export function FiniquitoAgenteV2({ onRestart }: Props) {
               placeholder="0" value={s.colacion}
               onChange={v => upd('colacion', v)} hint="No imponible" />
           </div>
-          <FormField type="number" prefix="$" label="Otros pagos no imponibles"
-            placeholder="0" value={s.otrosNoImponibles}
+          <FormField type="text" prefix="$" label="Otros pagos no imponibles"
+            placeholder="0 — puede usar + para sumar: 15.000 + 10.000" value={s.otrosNoImponibles}
             onChange={v => upd('otrosNoImponibles', v)}
-            hint="Vales, asignaciones, etc. (mensual)" />
+            hint="Vales, asignaciones, etc. (mensual). Use + para sumar ítems." />
         </>
       )}
 
@@ -514,7 +603,7 @@ export function FiniquitoAgenteV2({ onRestart }: Props) {
       {s.step === 'finiquito_firmado' && (
         <>
           <p style={question}>¿Ya firmó o le presentaron un finiquito?</p>
-          <p style={hint}>Si tiene el borrador, ingrese el monto para comparar con lo que corresponde. Si no, deje en blanco.</p>
+          <p style={hint}>Si tiene el borrador, ingrese el monto para comparar. Si no, deje en blanco.</p>
           <FormField type="number" prefix="$" label="Monto del finiquito presentado (opcional)"
             placeholder="0" value={s.montoFiniquitoFirmado}
             onChange={v => upd('montoFiniquitoFirmado', v)}
@@ -540,13 +629,34 @@ export function FiniquitoAgenteV2({ onRestart }: Props) {
         </>
       )}
 
+      {s.step === 'remuneracion_pagada' && (
+        <>
+          <p style={question}>¿Ya le cancelaron la remuneración de los días trabajados el mes en que fue despedido/a?</p>
+          <p style={hint}>
+            Si el empleador ya le pagó los días del mes en curso, no se incluyen en el finiquito.
+            Si no le pagaron, el finiquito debe incluir ese pago con los descuentos legales correspondientes.
+          </p>
+          <div style={btnGroup}>
+            <OptionBtn label="Sí — ya me los pagaron"
+              selected={s.remuneracionYaPagada === true}
+              onClick={() => upd('remuneracionYaPagada', true)} />
+            <OptionBtn label="No — aún no me los han pagado"
+              selected={s.remuneracionYaPagada === false}
+              onClick={() => upd('remuneracionYaPagada', false)} />
+          </div>
+          {s.errors.remuneracionYaPagada && <p style={errStyle}>{s.errors.remuneracionYaPagada}</p>}
+        </>
+      )}
+
+      </div>{/* fin animate-float-in */}
+
       {/* ── Navegación ──────────────────────────────────────────────────────── */}
       <div style={{ display: 'flex', gap: theme.spacing.sm, marginTop: theme.spacing.xl }}>
         {s.step !== 'tipo_contrato' && (
           <button onClick={backStep} style={backBtnSmall}>← Atrás</button>
         )}
         <button onClick={validateAndNext} style={nextBtn}>
-          {s.step === 'planillas' ? 'Calcular →' : 'Continuar →'}
+          {s.step === 'remuneracion_pagada' ? 'Calcular →' : 'Continuar →'}
         </button>
       </div>
 
@@ -560,25 +670,45 @@ export function FiniquitoAgenteV2({ onRestart }: Props) {
 function OptionBtn({ label, selected, onClick }: { label: string; selected: boolean; onClick: () => void }) {
   return (
     <button onClick={onClick} style={{
-      width: '100%', padding: `${theme.spacing.sm} ${theme.spacing.md}`,
+      width: '100%',
+      padding: `12px ${theme.spacing.md}`,
       marginBottom: theme.spacing.xs,
-      background: selected ? 'linear-gradient(135deg,#1E40AF,#2563EB)' : theme.colors.background.card,
-      color: selected ? '#fff' : theme.colors.text.primary,
-      border: `2px solid ${selected ? 'transparent' : theme.colors.neutral[100]}`,
+      background: selected ? '#EFF6FF' : '#FAFAFA',
+      color: theme.colors.text.primary,
+      border: `1.5px solid ${selected ? theme.colors.primary : theme.colors.neutral[200]}`,
       borderRadius: theme.borderRadius.lg,
-      cursor: 'pointer', textAlign: 'left', fontFamily: 'inherit',
-      fontSize: theme.fontSize.sm, fontWeight: selected ? theme.fontWeight.bold : theme.fontWeight.normal,
+      cursor: 'pointer',
+      textAlign: 'left',
+      fontFamily: 'inherit',
+      fontSize: theme.fontSize.sm,
+      fontWeight: selected ? theme.fontWeight.semibold : theme.fontWeight.normal,
       transition: theme.transitions.fast,
+      display: 'flex',
+      alignItems: 'center',
+      gap: '10px',
+      boxShadow: selected ? '0 0 0 3px rgba(30,64,175,0.10)' : 'none',
     }}>
-      {selected ? '✓ ' : ''}{label}
+      <span style={{
+        width: 18, height: 18, borderRadius: '50%',
+        border: `2px solid ${selected ? theme.colors.primary : theme.colors.neutral[300]}`,
+        background: selected ? theme.colors.primary : 'transparent',
+        display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+        flexShrink: 0, transition: theme.transitions.fast,
+      }}>
+        {selected && <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#fff', display: 'block' }} />}
+      </span>
+      {label}
     </button>
   );
 }
 
 // ─── Estilos ──────────────────────────────────────────────────────────────────
 const question: React.CSSProperties = {
-  fontSize: theme.fontSize.base, fontWeight: theme.fontWeight.bold,
-  color: theme.colors.text.primary, margin: `0 0 ${theme.spacing.xs}`,
+  fontSize: theme.fontSize.md,
+  fontWeight: theme.fontWeight.bold,
+  color: theme.colors.text.primary,
+  margin: `0 0 ${theme.spacing.sm}`,
+  lineHeight: '1.3',
 };
 const hint: React.CSSProperties = {
   fontSize: theme.fontSize.sm, color: theme.colors.text.secondary,
@@ -589,17 +719,28 @@ const errStyle: React.CSSProperties = {
 };
 const btnGroup: React.CSSProperties = { marginBottom: theme.spacing.md };
 const nextBtn: React.CSSProperties = {
-  flex: 1, padding: theme.spacing.md,
+  flex: 1,
+  padding: theme.spacing.md,
   background: 'linear-gradient(135deg,#1E40AF,#2563EB)',
-  color: '#fff', border: 'none', borderRadius: theme.borderRadius.xl,
-  fontSize: theme.fontSize.base, fontWeight: theme.fontWeight.bold,
-  cursor: 'pointer', fontFamily: 'inherit',
+  color: '#fff',
+  border: 'none',
+  borderRadius: theme.borderRadius.xl,
+  fontSize: theme.fontSize.base,
+  fontWeight: theme.fontWeight.bold,
+  cursor: 'pointer',
+  fontFamily: 'inherit',
+  boxShadow: '0 4px 14px rgba(30,64,175,0.30)',
 };
 const backBtnSmall: React.CSSProperties = {
-  width: 80, padding: theme.spacing.md,
-  background: theme.colors.neutral[100], border: 'none',
-  borderRadius: theme.borderRadius.xl, fontSize: theme.fontSize.sm,
-  cursor: 'pointer', fontFamily: 'inherit', color: theme.colors.text.secondary,
+  padding: `${theme.spacing.sm} ${theme.spacing.md}`,
+  background: 'transparent',
+  border: `1.5px solid ${theme.colors.neutral[200]}`,
+  borderRadius: theme.borderRadius.xl,
+  fontSize: theme.fontSize.sm,
+  cursor: 'pointer',
+  fontFamily: 'inherit',
+  color: theme.colors.text.secondary,
+  whiteSpace: 'nowrap',
 };
 const backBtn: React.CSSProperties = {
   width: '100%', marginTop: theme.spacing.md, padding: `${theme.spacing.sm} 0`,

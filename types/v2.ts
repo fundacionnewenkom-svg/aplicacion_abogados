@@ -67,17 +67,18 @@ export type WizardStep =
   | 'fechas'
   | 'vacaciones'
   | 'causal'
-  | 'causal_correcta'         // ¿Era correcta la causal? (159_4)
-  | 'tiene_pruebas'           // ¿Tiene pruebas? (160_*)
-  | 'termino_faena'           // ¿Terminó la faena? (159_5)
-  | 'dias_restante_faena'     // Días restantes si no terminó
-  | 'recibio_carta'           // ¿Recibió carta con 30 días? (161_1)
+  | 'causal_correcta'
+  | 'tiene_pruebas'
+  | 'termino_faena'
+  | 'dias_restante_faena'
+  | 'recibio_carta'
   | 'remuneracion'
   | 'horas_extra'
   | 'beneficios'
   | 'prevision'
   | 'finiquito_firmado'
   | 'planillas'
+  | 'remuneracion_pagada'   // ¿Ya le pagaron los días del último mes?
   // Liquidación
   | 'liq_remuneracion'
   | 'liq_extras'
@@ -104,7 +105,9 @@ export interface FormStateV2 {
   fechaEgreso: string;
 
   // Vacaciones
-  ultimaFechaVacaciones: string;  // desde cuándo contar feriado proporcional
+  ultimaFechaVacaciones: string;
+  tieneFeriadoProgresivo: boolean;
+  diasVacacionesAnuales: string;    // número total de días de vacaciones anuales
 
   // Causal (finiquito)
   causal: CausalV2 | '';
@@ -119,12 +122,15 @@ export interface FormStateV2 {
   bonos: string;
   tieneGratificacionMensual: boolean;
 
-  // Horas extra
+  // Horas extra — finiquito
   tieneHorasExtraFijas: boolean;
   cantidadHorasExtraFijas: string;
+  minutosExtraFijos: string;         // minutos adicionales HE fijas
   tieneHorasExtraSueltas: boolean;
   cantidadHorasExtraSueltas: string;
-  jornada: '40' | '42' | '45';
+  minutosExtraSueltos: string;       // minutos adicionales HE sueltas
+
+  jornada: '40' | '42' | '44' | '45';
 
   // Beneficios no imponibles
   movilizacion: string;
@@ -142,8 +148,12 @@ export interface FormStateV2 {
   // Planillas
   tieneIrregularidadesPlanillas: boolean;
 
+  // Remuneración último mes — ¿ya la pagaron?
+  remuneracionYaPagada: boolean | null;
+
   // Liquidación extras
   horasExtraHoras: string;
+  minutosExtra: string;              // minutos adicionales HE liquidación
   diasFestivos: string;
   domingos: string;
   liquidoRecibido: string;
@@ -164,13 +174,17 @@ export interface ResultadoFiniquitoV2 {
   // Último mes
   diasTrabajadosUltimoMes: number;
   pagoUltimoMes: number;
+  remuneracionYaPagada: boolean;
+  descuentosProporcionales: number;  // AFP+salud+AFC sobre el pago proporcional
+  pagoUltimoMesNeto: number;         // pagoUltimoMes − descuentosProporcionales
 
   // Horas extra adeudadas
   valorHoraExtra: number;
   pagoHorasExtraSueltas: number;
 
   // Feriado proporcional
-  diasFeriadoGanados: number;
+  diasFeriadoGanados: number;    // días hábiles (truncado a 2 dec)
+  diasFeriadoCorridos: number;   // días corridos en el calendario
   pagoFeriado: number;
 
   // Indemnización por años de servicio
@@ -196,7 +210,7 @@ export interface ResultadoFiniquitoV2 {
   diasNulidad: number;
   montoNulidad: number;
 
-  // Descuentos
+  // Descuentos (sobre imponible mensual — solo si remuneracionYaPagada=false)
   descuentoAfp: number;
   descuentoSalud: number;
   descuentoAfc: number;
@@ -221,6 +235,7 @@ export interface ResultadoLiquidacionV2 {
   pagoHorasExtra: number;
   pagoDiasFestivos: number;
   pagoDomingos: number;
+  asignacionFamiliar: number;
   movilizacion: number;
   colacion: number;
   otrosNoImponibles: number;
@@ -231,6 +246,8 @@ export interface ResultadoLiquidacionV2 {
   saludCorrecto: number;
   afcCorrecto: number;
   impuestoRenta: number;
+  anticipo: number;
+  otrosDescuentos: number;
   totalDescuentosCorrecto: number;
 
   liquidoCalculado: number;
@@ -240,4 +257,5 @@ export interface ResultadoLiquidacionV2 {
 
   errores: string[];
   observaciones: string[];
+  alertasInternas: string[];         // solo para uso interno, no se muestran al cliente
 }
